@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Open Recruitment Panitia Kampus</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">OR</div>
+      <div>
+        <h1>Open Recruitment Panitia</h1>
+        <p>Pendaftaran &amp; seleksi calon panitia per divisi</p>
+      </div>
+    </div>
+    <div class="lb-badge" title="Nilai header X-Handled-By dari respons terakhir">
+      <span class="lb-label">Dilayani oleh</span>
+      <span class="lb-dot" id="lbDot"></span>
+      <code id="lbContainer">—</code>
+      <div class="lb-trail" id="lbTrail" aria-label="Riwayat container"></div>
+    </div>
+  </header>
+
+  <section class="stats" id="stats">
+    <div class="stat"><span class="stat-num" data-key="total">0</span><span>Total Pendaftar</span></div>
+    <div class="stat s-terdaftar"><span class="stat-num" data-key="Terdaftar">0</span><span>Terdaftar</span></div>
+    <div class="stat s-dinilai"><span class="stat-num" data-key="Dinilai">0</span><span>Dinilai</span></div>
+    <div class="stat s-lulus"><span class="stat-num" data-key="Lulus">0</span><span>Lulus</span></div>
+    <div class="stat s-gagal"><span class="stat-num" data-key="Tidak Lulus">0</span><span>Tidak Lulus</span></div>
+  </section>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="seleksi">Seleksi Kandidat</button>
+    <button class="tab" data-tab="daftar">Form Pendaftaran</button>
+    <button class="tab" data-tab="divisi">Divisi &amp; Kuota</button>
+    <button class="tab" data-tab="lb">Uji Load Balancer</button>
+  </nav>
+
+  <main>
+    <!-- ================= SELEKSI ================= -->
+    <section class="panel active" id="tab-seleksi">
+      <div class="toolbar">
+        <input type="search" id="filterQ" placeholder="Cari nama / NIM…" />
+        <select id="filterDivision"><option value="">Semua divisi</option></select>
+        <select id="filterStatus">
+          <option value="">Semua status</option>
+          <option>Terdaftar</option><option>Dinilai</option>
+          <option>Lulus</option><option>Tidak Lulus</option>
+        </select>
+        <button class="btn ghost" id="btnRefresh">↻ Muat ulang</button>
+      </div>
+      <div class="flow">
+        <span class="pill st-Terdaftar">Terdaftar</span><span class="arrow">→ nilai →</span>
+        <span class="pill st-Dinilai">Dinilai</span><span class="arrow">→ keputusan →</span>
+        <span class="pill st-Lulus">Lulus</span><span class="arrow">/</span>
+        <span class="pill st-Tidak-Lulus">Tidak Lulus</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th><th>Kandidat</th><th>Divisi</th><th>Portofolio</th>
+              <th>Nilai</th><th>Status</th><th class="right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="candidateRows"><tr><td colspan="7" class="empty">Memuat…</td></tr></tbody>
+        </table>
+      </div>
+      <p class="muted small" id="candidateCount"></p>
+    </section>
+
+    <!-- ================= DAFTAR ================= -->
+    <section class="panel" id="tab-daftar">
+      <div class="card narrow">
+        <h2>Daftar Jadi Panitia</h2>
+        <p class="muted">Isi data diri, pilih divisi, dan lampirkan tautan portofolio (Google Drive, GitHub, Behance, dsb).</p>
+        <form id="registerForm" novalidate>
+          <div class="grid2">
+            <label>Nama lengkap<input name="name" required /></label>
+            <label>NIM<input name="nim" inputmode="numeric" required /></label>
+            <label>Email<input name="email" type="email" required /></label>
+            <label><span>No. HP <span class="muted">(opsional)</span></span><input name="phone" inputmode="tel" /></label>
+          </div>
+          <label>Divisi<select name="division_id" class="division-select" required></select></label>
+          <label>Tautan portofolio<input name="portfolio_url" type="url" placeholder="https://…" required /></label>
+          <label>Motivasi bergabung<textarea name="motivation" rows="4" required></textarea></label>
+          <div class="form-actions">
+            <button type="reset" class="btn ghost">Reset</button>
+            <button type="submit" class="btn primary">Kirim Pendaftaran</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ================= DIVISI ================= -->
+    <section class="panel" id="tab-divisi">
+      <div class="division-grid" id="divisionGrid"></div>
+      <div class="card narrow">
+        <h2>Tambah Divisi</h2>
+        <form id="divisionForm" novalidate>
+          <div class="grid2">
+            <label>Nama divisi<input name="name" required /></label>
+            <label>Kuota<input name="quota" type="number" min="1" max="500" value="5" required /></label>
+          </div>
+          <label>Deskripsi<input name="description" /></label>
+          <div class="form-actions"><button class="btn primary" type="submit">Simpan Divisi</button></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ================= LOAD BALANCER ================= -->
+    <section class="panel" id="tab-lb">
+      <div class="card">
+        <h2>Uji Distribusi Nginx Round Robin</h2>
+        <p class="muted">Mengirim request berurutan ke <code>/api/health</code> lalu menghitung nilai header
+          <code>X-Handled-By</code> dari tiap respons.</p>
+        <div class="toolbar">
+          <select id="lbCount">
+            <option value="12">12 request</option>
+            <option value="30" selected>30 request</option>
+            <option value="60">60 request</option>
+          </select>
+          <button class="btn primary" id="btnLbTest">Jalankan Uji</button>
+        </div>
+        <div id="lbResult" class="lb-result"></div>
+        <div id="lbSequence" class="lb-sequence"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= MODAL ================= -->
+  <div class="modal-backdrop" id="modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true">
+      <button class="modal-close" id="modalClose" aria-label="Tutup">×</button>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
