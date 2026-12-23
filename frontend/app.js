@@ -3,6 +3,7 @@
  *  Semua request lewat Nginx (/api/...) secara asinkron dengan fetch().
  * ===================================================================== */
 const API = "/api";
+const DEMO = new URLSearchParams(location.search).has("demo");
 const state = { divisions: [], candidates: [] };
 
 /* ---------------- util ---------------- */
@@ -248,7 +249,7 @@ $("#candidateRows").addEventListener("click", async (e) => {
     if (act === "lulus") return decide(id, "Lulus");
     if (act === "gagal") return decide(id, "Tidak Lulus");
     if (act === "delete") {
-      if (!confirm(`Hapus kandidat #${id}?`)) return;
+      if (!DEMO && !confirm(`Hapus kandidat #${id}?`)) return;
       const { handledBy } = await api(`/candidates/${id}`, { method: "DELETE" });
       toast(`Kandidat #${id} dihapus`, "success", handledBy);
       refreshAll();
@@ -257,7 +258,7 @@ $("#candidateRows").addEventListener("click", async (e) => {
 });
 
 async function decide(id, status) {
-  const note = prompt(`Catatan keputusan "${status}" (opsional):`, "");
+  const note = DEMO ? "Keputusan tim seleksi (demo)" : prompt(`Catatan keputusan "${status}" (opsional):`, "");
   if (note === null) return;
   try {
     const { data, handledBy } = await api(`/candidates/${id}/status`, {
@@ -428,5 +429,125 @@ function renderLb(counts, seq, n) {
     .join("");
 }
 
+/* ---------------- mode demo otomatis (?demo=1) untuk rekaman video ---------------- */
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function caption(text) {
+  let el = $("#demoCaption");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "demoCaption";
+    el.className = "demo-caption";
+    document.body.appendChild(el);
+  }
+  el.textContent = text;
+}
+
+async function typeInto(input, text) {
+  input.focus();
+  input.value = "";
+  for (const ch of text) {
+    input.value += ch;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await sleep(30);
+  }
+}
+
+function openTab(name) { $(`.tab[data-tab="${name}"]`).click(); }
+
+async function waitFor(fn, timeout = 8000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeout) {
+    const v = fn();
+    if (v) return v;
+    await sleep(200);
+  }
+  return null;
+}
+
+async function runAutoDemo() {
+  await waitFor(() => state.divisions.length);
+  caption("Demo UI: setiap aksi dikirim lewat fetch() → Nginx → replika backend (lihat badge kanan atas)");
+  await sleep(3500);
+
+  openTab("daftar");
+  caption("1 · Validasi input: form dikirim kosong → backend menolak dengan HTTP 400");
+  await sleep(1800);
+  $("#registerForm").requestSubmit();
+  await sleep(3500);
+
+  caption("2 · Pendaftaran calon panitia + tautan portofolio → POST /register (HTTP 201)");
+  const f = $("#registerForm");
+  const nim = "1101" + String(Date.now()).slice(-6);
+  await typeInto(f.elements.name, "Nadya Putri Lestari");
+  await typeInto(f.elements.nim, nim);
+  await typeInto(f.elements.email, `nadya.${nim}@student.telkomuniversity.ac.id`);
+  await typeInto(f.elements.phone, "081234567890");
+  f.elements.division_id.value = String((state.divisions[1] || state.divisions[0]).id);
+  await typeInto(f.elements.portfolio_url, "https://behance.net/nadyaputri");
+  await typeInto(f.elements.motivation, "Ingin belajar mengelola publikasi acara kampus skala besar.");
+  await sleep(900);
+  f.requestSubmit();
+  await sleep(2500);
+
+  openTab("seleksi");
+  const c = await waitFor(() => state.candidates.find((x) => x.nim === nim));
+  if (!c) { caption("Kandidat demo tidak ditemukan"); return; }
+  caption("Kandidat baru berstatus Terdaftar");
+  await sleep(2500);
+
+  caption("3 · Tim seleksi memberi nilai → PUT /candidates/{id}/score → status Dinilai");
+  await openScore(c.id);
+  const sf = await waitFor(() => $("#scoreForm"));
+  await typeInto(sf.elements.score_interview, "88");
+  await typeInto(sf.elements.score_portfolio, "82");
+  await typeInto(sf.elements.evaluator, "Tim Seleksi A");
+  await typeInto(sf.elements.notes, "Komunikatif, portofolio rapi.");
+  await sleep(1500);
+  sf.requestSubmit();
+  await sleep(2500);
+
+  caption("4 · Keputusan akhir → PUT /candidates/{id}/status → Lulus (kuota divisi dicek)");
+  await decide(c.id, "Lulus");
+  await sleep(2500);
+
+  caption("5 · Riwayat status: tiap langkah workflow diproses container backend yang berbeda");
+  await openDetail(c.id);
+  await sleep(7000);
+  closeModal();
+
+  caption("6 · Aturan workflow: kandidat yang belum dinilai tidak bisa langsung Lulus → HTTP 409");
+  const nim2 = "1101" + String(Date.now() + 7).slice(-6);
+  const { data: c2 } = await api("/register", { method: "POST", body: {
+    name: "Rizky Pratama", nim: nim2, email: `rizky.${nim2}@student.telkomuniversity.ac.id`,
+    division_id: state.divisions[0].id, portfolio_url: "https://github.com/rizkypratama",
+    motivation: "Ingin membantu divisi acara dan belajar kerja tim.",
+  } });
+  await refreshAll();
+  await sleep(1500);
+  try {
+    await api(`/candidates/${c2.id}/status`, { method: "PUT", body: { status: "Lulus" } });
+  } catch (err) { showError(err); }
+  await sleep(3500);
+
+  caption("7 · Hapus kandidat → DELETE /candidates/{id}");
+  const delBtn = $(`button[data-act="delete"][data-id="${c2.id}"]`);
+  if (delBtn) delBtn.click();
+  await sleep(3000);
+
+  openTab("divisi");
+  caption("8 · Relasi divisi ↔ kandidat: jumlah pendaftar, yang lulus, dan sisa kuota per divisi");
+  await sleep(4500);
+
+  openTab("lb");
+  caption("9 · Uji Nginx Round Robin: 30 request → dihitung dari header X-Handled-By");
+  await sleep(1200);
+  $("#btnLbTest").click();
+  await sleep(800);
+  await waitFor(() => !$("#btnLbTest").disabled, 20000);
+  await sleep(3500);
+  caption("✔ Demo UI selesai");
+}
+
 /* ---------------- start ---------------- */
-refreshAll();
+refreshAll().then(() => { if (DEMO) runAutoDemo(); });
