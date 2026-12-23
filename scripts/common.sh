@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fungsi bantu bersama untuk skrip demo.
 PROJECT="panitia-recruitment"
-APP_URL="${APP_URL:-http://localhost:${APP_PORT:-8080}}"
+APP_URL="${APP_URL:-http://localhost:${APP_PORT:-8081}}"
 
 healthy_backends() {
   docker ps -q \

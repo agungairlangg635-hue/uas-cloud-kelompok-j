@@ -2,38 +2,34 @@
 
 Target akhir: setiap `git push` ke branch `main` → GitHub mengirim webhook → Jenkins menjalankan 4 stage di `Jenkinsfile` → aplikasi ter-deploy dengan 2 replika backend.
 
-## 1. Jalankan Jenkins (di Docker)
+## 1. Jenkins yang dipakai
 
-Jenkins dipasang di port **8090** supaya port **8080** tetap untuk aplikasi.
+Kelompok ini memakai **Jenkins LTS yang terpasang langsung di macOS lewat Homebrew** di `http://localhost:8080`. Karena itu aplikasi dijalankan di port **8081** (`APP_PORT` di Jenkinsfile dan default di `docker-compose.yml`).
 
 ```bash
-# Image Jenkins + Docker CLI + Compose v2 + python3 (Dockerfile ada di folder jenkins/)
-docker build -t jenkins-docker ./jenkins
+brew install jenkins-lts          # sekali saja
+brew services start jenkins-lts   # menyalakan Jenkins
+brew services list | grep jenkins # cek status
+```
 
+Jenkins berjalan sebagai user macOS sehingga langsung bisa memakai `docker` dan `docker compose` dari Docker Desktop. Cek di **Manage Jenkins → Nodes → Built-In Node → Script Console** atau lewat build pertama bahwa perintah `docker compose version` berhasil. Jika muncul `docker: command not found`, tambahkan di **Manage Jenkins → System → Global properties → Environment variables**: `PATH+DOCKER` = `/usr/local/bin:/opt/homebrew/bin`.
+
+Plugin yang dibutuhkan (umumnya sudah terpasang lewat *suggested plugins*): **Git, GitHub, Pipeline, Timestamper**.
+
+<details>
+<summary>Alternatif: Jenkins di dalam Docker</summary>
+
+```bash
+docker build -t jenkins-docker ./jenkins
 docker run -d --name jenkins --restart unless-stopped \
   -p 8090:8080 -p 50000:50000 \
   -v jenkins_home:/var/jenkins_home \
   -v /var/run/docker.sock:/var/run/docker.sock \
-  --user root \
-  jenkins-docker
-```
-
-> `--user root` dipakai agar Jenkins bisa mengakses Docker socket tanpa mengatur grup (cukup untuk lingkungan praktikum, bukan untuk produksi).
-> Windows (Docker Desktop): perintah yang sama bisa dijalankan dari PowerShell/Git Bash; path socket tetap `/var/run/docker.sock`.
-
-Password awal:
-
-```bash
+  --user root jenkins-docker
 docker exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword
 ```
-
-Buka `http://localhost:8090` → masukkan password → **Install suggested plugins** (sudah termasuk Git, GitHub, Pipeline, Timestamper) → buat akun admin.
-
-Cek Docker dari dalam Jenkins:
-
-```bash
-docker exec jenkins docker compose version
-```
+Buka `http://localhost:8090`. Pada opsi ini gunakan port 8090 untuk ngrok di langkah 4.
+</details>
 
 ## 2. Personal Access Token (PAT) GitHub
 
@@ -61,7 +57,7 @@ docker exec jenkins docker compose version
 GitHub tidak bisa menjangkau `localhost`, jadi perlu tunnel:
 
 ```bash
-ngrok http 8090
+ngrok http 8080
 # catat URL https://xxxx.ngrok-free.app
 ```
 
@@ -90,6 +86,6 @@ Di Jenkins akan muncul build baru dengan keterangan *Started by GitHub push by &
 
 ## Catatan
 
-- Jika Jenkins dan aplikasi di host yang sama dan Jenkins tetap di 8080, ubah `APP_PORT` di blok `environment` Jenkinsfile menjadi `8081`.
+- Jenkins memakai port 8080, aplikasi memakai port 8081 (`APP_PORT` di Jenkinsfile).
 - Health check di stage 4 memakai kontainer `curlimages/curl` di jaringan `app-net`, jadi tetap benar walau Jenkins berjalan di dalam kontainer (di mana `localhost` bukan host).
 - Untuk membuktikan *pipeline berhenti saat galat*: buat typo di `backend/app.py`, push, dan tunjukkan stage 2 merah lalu stage 3–4 di-skip.

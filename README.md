@@ -47,7 +47,7 @@ Aturan bisnis:
 
 ```mermaid
 flowchart LR
-    U[Browser / k6 / curl] -- "http://localhost:8080" --> N
+    U[Browser / k6 / curl] -- "http://localhost:8081" --> N
 
     subgraph APPNET["Custom Bridge Network: app-net (Embedded DNS 127.0.0.11)"]
         N["nginx<br/>Reverse Proxy L7 + Frontend<br/>upstream backend_pool (Round Robin)"]
@@ -70,7 +70,7 @@ flowchart LR
 
 | Layer | Service | Ekspos ke host | Keterangan |
 |---|---|---|---|
-| Load Balancer + Frontend | `nginx` (nginx:1.28-alpine) | `8080:80` | satu-satunya pintu masuk; menyajikan UI & mem-proxy `/api/` |
+| Load Balancer + Frontend | `nginx` (nginx:1.28-alpine) | `8081:80` | satu-satunya pintu masuk; menyajikan UI & mem-proxy `/api/` |
 | Backend API | `backend` (python:3.12-slim) | **tidak ada** | hanya `expose: 5000`, bisa `--scale backend=N` |
 | Storage | volume `event-recruitment-data` | — | SQLite (WAL) di `/data`, tetap ada walau kontainer dihapus |
 | Network | `app-net` (bridge, custom) | — | antar-layanan saling panggil lewat nama (`backend`, `nginx`), tanpa hardcode IP |
@@ -108,7 +108,7 @@ flowchart LR
 
 ## 5. Daftar Endpoint API
 
-Semua endpoint diakses lewat Nginx dengan prefix **`/api`** (contoh: `GET http://localhost:8080/api/candidates`). Nginx meneruskan ke backend tanpa prefix.
+Semua endpoint diakses lewat Nginx dengan prefix **`/api`** (contoh: `GET http://localhost:8081/api/candidates`). Nginx meneruskan ke backend tanpa prefix.
 
 | Method | Endpoint | Fungsi | Kode status |
 |---|---|---|---|
@@ -131,17 +131,17 @@ Contoh:
 
 ```bash
 # Daftar
-curl -X POST http://localhost:8080/api/register -H "Content-Type: application/json" -d '{
+curl -X POST http://localhost:8081/api/register -H "Content-Type: application/json" -d '{
   "name": "Salsabila Putri", "nim": "1101220012", "email": "salsa@student.telkomuniversity.ac.id",
   "division_id": 2, "portfolio_url": "https://behance.net/salsa",
   "motivation": "Ingin mengasah kemampuan desain publikasi."}'
 
 # Nilai
-curl -X PUT http://localhost:8080/api/candidates/1/score -H "Content-Type: application/json" \
+curl -X PUT http://localhost:8081/api/candidates/1/score -H "Content-Type: application/json" \
   -d '{"score_interview": 88, "score_portfolio": 75, "evaluator": "Tim Seleksi A", "notes": "Komunikatif"}'
 
 # Putuskan
-curl -X PUT http://localhost:8080/api/candidates/1/status -H "Content-Type: application/json" \
+curl -X PUT http://localhost:8081/api/candidates/1/status -H "Content-Type: application/json" \
   -d '{"status": "Lulus", "evaluator": "Ketua Panitia"}'
 ```
 
@@ -160,7 +160,7 @@ docker compose up -d --build --scale backend=3
 docker compose ps
 
 # Buka UI
-open http://localhost:8080        # macOS  (Windows: start, Linux: xdg-open)
+open http://localhost:8081        # macOS  (Windows: start, Linux: xdg-open)
 ```
 
 Ubah jumlah replika kapan saja (Nginx otomatis menyesuaikan dalam ±5 detik):
@@ -170,7 +170,7 @@ docker compose up -d --scale backend=1
 docker compose up -d --scale backend=3
 ```
 
-> Port 8080 sudah dipakai (mis. oleh Jenkins)? Jalankan `APP_PORT=8081 docker compose up -d --build --scale backend=3`.
+> Aplikasi memakai port **8081** karena port 8080 dipakai Jenkins. Port lain bisa dipilih lewat env, mis. `APP_PORT=9090 docker compose up -d --build --scale backend=3`.
 > **Jangan** pakai `docker compose down -v` kecuali memang ingin menghapus seluruh data (flag `-v` menghapus volume).
 
 ### Uji keandalan
@@ -183,7 +183,7 @@ docker compose up -d --scale backend=3
 
 Bukti load balancing juga bisa dilihat dari:
 - UI → tab **Uji Load Balancer** (grafik distribusi request per container) dan badge *Dilayani oleh* di kanan atas.
-- `curl -I http://localhost:8080/api/health` (ulangi beberapa kali, perhatikan `X-Handled-By`).
+- `curl -I http://localhost:8081/api/health` (ulangi beberapa kali, perhatikan `X-Handled-By`).
 - `docker compose logs -f nginx` → kolom `handled_by=` di setiap baris log.
 - Detail kandidat di UI → riwayat status menampilkan container berbeda untuk tiap langkah workflow.
 
@@ -271,7 +271,7 @@ Tautan video: _(isi)_ — naskah & urutan 6–8 menit ada di **[docs/panduan-dem
 
 | Gejala | Solusi |
 |---|---|
-| `Bind for 0.0.0.0:8080 failed: port is already allocated` | Port dipakai aplikasi lain (sering Jenkins). Pakai `APP_PORT=8081` atau pindahkan Jenkins ke 8090 |
+| `Bind for 0.0.0.0:8081 failed: port is already allocated` | Port dipakai aplikasi lain. Pakai port lain, mis. `APP_PORT=9090 docker compose up -d` |
 | Replika baru tidak menerima traffic | Tunggu ±5 detik (resolver `valid=5s`). Pastikan image Nginx ≥ 1.28 (`docker compose build --pull nginx`) |
 | `502 Bad Gateway` sesaat setelah `up` | Backend belum healthy; cek `docker compose ps` / `docker compose logs backend` |
 | Skrip `.sh` error `\r: command not found` | File ter-commit dengan CRLF dari Windows. `.gitattributes` sudah memaksa LF — clone ulang |

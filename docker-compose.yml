@@ -14,7 +14,7 @@ services:
       dockerfile: nginx/Dockerfile
     image: panitia-recruitment/nginx:latest
     ports:
-      - "${APP_PORT:-8080}:80"          # satu-satunya port yang dibuka ke host
+      - "${APP_PORT:-8081}:80"          # satu-satunya port yang dibuka ke host
     depends_on:
       backend:
         condition: service_healthy

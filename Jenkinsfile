@@ -19,7 +19,7 @@ pipeline {
 
     environment {
         COMPOSE_PROJECT_NAME = 'panitia-recruitment'
-        APP_PORT             = '8080'   // ganti (mis. 8081) jika Jenkins sendiri memakai 8080 di host yang sama
+        APP_PORT             = '8081'   // Jenkins sendiri memakai 8080 di host yang sama
         BACKEND_REPLICAS     = '2'
         DOCKER_BUILDKIT      = '1'
     }
