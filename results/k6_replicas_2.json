@@ -1,0 +1,17 @@
+{
+  "replicas": "2",
+  "max_vus": 100,
+  "load_duration_s": 140,
+  "total_requests": 106834,
+  "throughput_rps": 763.1,
+  "latency_avg_ms": 9.06,
+  "latency_med_ms": 0.62,
+  "latency_p90_ms": 12.02,
+  "latency_p95_ms": 78.98,
+  "latency_max_ms": 434.11,
+  "error_rate_pct": 0,
+  "checks_pass_pct": 100,
+  "p95_target_met": true,
+  "error_target_met": true,
+  "timestamp": "2026-12-23T06:50:16.627Z"
+}

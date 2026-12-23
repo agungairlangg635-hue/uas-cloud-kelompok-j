@@ -1,0 +1,7 @@
+.git
+results
+docs
+backend/__pycache__
+backend/.pytest_cache
+**/*.db
+*.zip

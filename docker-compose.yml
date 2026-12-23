@@ -1,0 +1,68 @@
+# =====================================================================
+#  Rekrutmen & Seleksi Panitia Kampus — Cloud-Native Stack
+#  Layer: Nginx (LB + Frontend)  ->  Backend API (N replika)  ->  Named Volume
+#
+#  Jalankan        : docker compose up -d --build --scale backend=3
+#  Stress test k6  : docker compose --profile test run --rm k6
+# =====================================================================
+name: panitia-recruitment
+
+services:
+  nginx:
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
+    image: panitia-recruitment/nginx:latest
+    ports:
+      - "${APP_PORT:-8080}:80"          # satu-satunya port yang dibuka ke host
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - app-net
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend
+      target: runtime
+    image: panitia-recruitment/backend:latest
+    # Sengaja TIDAK ada `ports:` dan `container_name:` -> aman di-scale
+    expose:
+      - "5000"
+    environment:
+      DB_PATH: /data/recruitment.db
+      PASSING_GRADE: "70"
+      GUNICORN_WORKERS: "1"
+      GUNICORN_THREADS: "4"
+    # Batas CPU per replika agar efek horizontal scaling terlihat jelas di k6
+    cpus: ${BACKEND_CPUS:-0.5}
+    volumes:
+      - event-recruitment-data:/data
+    networks:
+      - app-net
+    restart: unless-stopped
+
+  # Hanya jalan bila dipanggil: docker compose --profile test run --rm k6
+  k6:
+    image: grafana/k6:latest
+    profiles: ["test"]
+    networks:
+      - app-net
+    environment:
+      BASE_URL: http://nginx
+      REPLICAS: ${REPLICAS:-1}
+      MAX_VUS: ${MAX_VUS:-100}
+    volumes:
+      - ./tests:/scripts:ro
+      - ./results:/results
+    command: run /scripts/stress_test.js
+
+networks:
+  app-net:
+    name: app-net            # Custom Bridge Network -> Embedded DNS (backend, nginx)
+    driver: bridge
+
+volumes:
+  event-recruitment-data:
+    name: event-recruitment-data   # data tetap ada walau kontainer di-`rm -f`
